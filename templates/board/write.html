@@ -1,39 +1,498 @@
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}글쓰기 - 게시판{% endblock %}
+{% block title %}글쓰기{% endblock %}
 
 {% block content %}
 <h1>글쓰기</h1>
 
-<form method="post">
+<form method="post" id="writeForm">
     {% csrf_token %}
+    
+    <!-- 기본 게시글 정보 -->
     <div class="form-group">
         <label for="{{ form.title.id_for_label }}">제목</label>
         {{ form.title }}
-        {% if form.title.errors %}
-            <div class="error">{{ form.title.errors }}</div>
-        {% endif %}
     </div>
     
     <div class="form-group">
         <label for="{{ form.author.id_for_label }}">작성자</label>
         {{ form.author }}
-        {% if form.author.errors %}
-            <div class="error">{{ form.author.errors }}</div>
-        {% endif %}
     </div>
     
     <div class="form-group">
         <label for="{{ form.content.id_for_label }}">내용</label>
         {{ form.content }}
-        {% if form.content.errors %}
-            <div class="error">{{ form.content.errors }}</div>
-        {% endif %}
     </div>
     
+    <!-- 설문조사 토글 -->
+    <div class="survey-toggle">
+        <label class="checkbox-label">
+            <input type="checkbox" id="has_survey" name="has_survey">
+            <span>📊 설문조사 추가</span>
+        </label>
+    </div>
+    
+    <!-- 설문조사 섹션 -->
+    <div id="survey-section" class="survey-section" style="display: none;">
+        <div class="survey-header-controls">
+            <h3>📊 설문조사 작성</h3>
+        </div>
+        
+        <!-- 설문 기간 설정 (전체 질문 공통) -->
+        <div class="survey-period-section">
+            <h4>📅 설문 기간 설정 (선택사항)</h4>
+            <div class="checkbox-group" style="margin-bottom: 15px;">
+                <input type="checkbox" id="allow_revote" name="allow_revote">
+                <label for="allow_revote">🔄 투표 수정 허용 (종료 전까지 재투표 가능)</label>
+            </div>
+            <div class="checkbox-group" style="margin-bottom: 15px;">
+                <input type="checkbox" id="anonymous_vote" name="anonymous_vote" checked>
+                <label for="anonymous_vote">🎭 익명 투표 (체크 해제 시 실명 투표)</label>
+            </div>
+            <div class="date-inputs">
+                <div class="form-group">
+                    <label>시작 시간</label>
+                    <input type="datetime-local" name="survey_start_date" id="survey_start_date">
+                    <small>비워두면 즉시 시작됩니다</small>
+                </div>
+                <div class="form-group">
+                    <label>종료 시간</label>
+                    <input type="datetime-local" name="survey_end_date" id="survey_end_date">
+                    <small>비워두면 무기한으로 진행됩니다</small>
+                </div>
+            </div>
+        </div>
+        
+        <div id="questions-container">
+            <!-- 질문들이 동적으로 추가됩니다 -->
+        </div>
+        
+        <div class="add-question-section">
+            <button type="button" class="btn-add-question" onclick="addQuestion()">➕ 질문 추가</button>
+        </div>
+    </div>
+    
+    <!-- Hidden 카운터 -->
+    <input type="hidden" id="question_count" name="question_count" value="0">
+    
+    <!-- 버튼 -->
     <div class="form-actions">
         <button type="submit" class="submit-btn">올리기</button>
         <a href="{% url 'board:index' %}" class="cancel-btn">취소</a>
     </div>
 </form>
+
+<style>
+.survey-section {
+    margin-top: 20px;
+    padding: 25px;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    border-radius: 10px;
+}
+
+.survey-period-section {
+    background: white;
+    padding: 20px;
+    margin-bottom: 25px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.survey-period-section h4 {
+    color: #2c3e50;
+    font-size: 16px;
+    margin-bottom: 15px;
+}
+
+.survey-period-section small {
+    display: block;
+    color: #6c757d;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+.survey-header-controls {
+    margin-bottom: 25px;
+}
+
+.survey-header-controls h3 {
+    margin: 0;
+    color: #2c3e50;
+    font-size: 20px;
+}
+
+.add-question-section {
+    margin-top: 20px;
+    text-align: center;
+    padding: 20px;
+}
+
+.btn-add-question {
+    padding: 12px 30px;
+    background: #27ae60;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    transition: all 0.3s;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.btn-add-question:hover {
+    background: #229954;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 12px rgba(39, 174, 96, 0.3);
+}
+
+.question-card {
+    background: white;
+    padding: 25px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    position: relative;
+}
+
+.question-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.question-number {
+    font-size: 16px;
+    font-weight: bold;
+    color: #3498db;
+}
+
+.btn-remove-question {
+    padding: 6px 12px;
+    background: #e74c3c;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.btn-remove-question:hover {
+    background: #c0392b;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+    color: #2c3e50;
+    font-size: 14px;
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 15px;
+}
+
+.checkbox-group label {
+    margin-bottom: 0 !important;
+}
+
+.date-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+}
+
+.options-section {
+    margin-top: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 6px;
+}
+
+.options-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.options-header h4 {
+    margin: 0;
+    color: #2c3e50;
+    font-size: 15px;
+}
+
+.btn-add-option {
+    padding: 6px 12px;
+    background: #3498db;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.btn-add-option:hover {
+    background: #2980b9;
+}
+
+.option-item {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+    align-items: center;
+}
+
+.option-item input {
+    flex: 1;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.btn-remove-option {
+    padding: 6px 10px;
+    background: #e74c3c;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    min-width: 30px;
+}
+
+.btn-remove-option:hover {
+    background: #c0392b;
+}
+
+.option-counter {
+    padding: 4px 8px;
+    background: #3498db;
+    color: white;
+    border-radius: 3px;
+    font-size: 12px;
+    font-weight: bold;
+    min-width: 25px;
+    text-align: center;
+}
+</style>
+
+<script>
+let questionIndex = 0;
+
+document.getElementById('has_survey').addEventListener('change', function() {
+    const surveySection = document.getElementById('survey-section');
+    if (this.checked) {
+        surveySection.style.display = 'block';
+        if (questionIndex === 0) {
+            addQuestion();
+        }
+    } else {
+        surveySection.style.display = 'none';
+    }
+});
+
+// 폼 제출 전 검증
+document.getElementById('writeForm').addEventListener('submit', function(e) {
+    const hasSurvey = document.getElementById('has_survey').checked;
+    
+    if (hasSurvey) {
+        const questionCards = document.querySelectorAll('.question-card');
+        
+        for (let card of questionCards) {
+            const qIdx = card.id.split('_')[1];
+            const questionType = document.getElementById(`question_type_${qIdx}`).value;
+            const questionText = document.querySelector(`input[name="question_${qIdx}"]`).value.trim();
+            
+            if (!questionText) {
+                alert('모든 질문 내용을 입력해주세요.');
+                e.preventDefault();
+                return false;
+            }
+            
+            // 객관식인 경우에만 선택지 검증
+            if (questionType === 'multiple_choice') {
+                const options = document.querySelectorAll(`#options_${qIdx} input[type="text"]`);
+                let validOptionCount = 0;
+                
+                options.forEach(option => {
+                    if (option.value.trim()) {
+                        validOptionCount++;
+                    }
+                });
+                
+                if (validOptionCount < 2) {
+                    alert('객관식 질문은 최소 2개의 선택지가 필요합니다.');
+                    e.preventDefault();
+                    return false;
+                }
+            }
+        }
+    }
+    
+    return true;
+});
+
+function addQuestion() {
+    const container = document.getElementById('questions-container');
+    const qIdx = questionIndex++;
+    
+    const questionCard = document.createElement('div');
+    questionCard.className = 'question-card';
+    questionCard.id = `question_${qIdx}`;
+    
+    questionCard.innerHTML = `
+        <div class="question-header">
+            <span class="question-number">질문 ${qIdx + 1}</span>
+            <button type="button" class="btn-remove-question" onclick="removeQuestion(${qIdx})">🗑️ 삭제</button>
+        </div>
+        
+        <div class="form-group">
+            <label>질문 내용</label>
+            <input type="text" name="question_${qIdx}" placeholder="질문을 입력하세요" required>
+        </div>
+        
+        <div class="form-group">
+            <label>질문 유형</label>
+            <select name="question_type_${qIdx}" id="question_type_${qIdx}" onchange="toggleQuestionType(${qIdx})">
+                <option value="multiple_choice">객관식</option>
+                <option value="short_answer">단답형</option>
+                <option value="long_answer">장문형</option>
+            </select>
+        </div>
+        
+        <div id="multiple_choice_options_${qIdx}">
+            <div class="checkbox-group">
+                <input type="checkbox" id="allow_multiple_${qIdx}" name="allow_multiple_${qIdx}">
+                <label for="allow_multiple_${qIdx}">복수 선택 허용</label>
+            </div>
+        </div>
+        
+        <div class="checkbox-group">
+            <input type="checkbox" id="is_required_${qIdx}" name="is_required_${qIdx}" checked>
+            <label for="is_required_${qIdx}">필수 응답</label>
+        </div>
+        
+        <div class="options-section" id="options_section_${qIdx}">
+            <div class="options-header">
+                <h4>📝 선택지</h4>
+                <button type="button" class="btn-add-option" onclick="addOption(${qIdx})">➕ 선택지 추가</button>
+            </div>
+            <div id="options_${qIdx}">
+                <!-- 옵션들이 추가됩니다 -->
+            </div>
+            <input type="hidden" id="option_count_${qIdx}" name="option_count_${qIdx}" value="0">
+        </div>
+    `;
+    
+    container.appendChild(questionCard);
+    updateQuestionCount();
+    
+    // 기본 2개 옵션 추가
+    addOption(qIdx);
+    addOption(qIdx);
+}
+
+function removeQuestion(qIdx) {
+    const question = document.getElementById(`question_${qIdx}`);
+    if (question) {
+        question.remove();
+        updateQuestionCount();
+        updateQuestionNumbers();
+    }
+}
+
+function updateQuestionCount() {
+    const questions = document.querySelectorAll('.question-card');
+    document.getElementById('question_count').value = questions.length;
+}
+
+function updateQuestionNumbers() {
+    const questions = document.querySelectorAll('.question-card');
+    questions.forEach((q, index) => {
+        const numberSpan = q.querySelector('.question-number');
+        if (numberSpan) {
+            numberSpan.textContent = `질문 ${index + 1}`;
+        }
+    });
+}
+
+function toggleQuestionType(qIdx) {
+    const selectElement = document.getElementById(`question_type_${qIdx}`);
+    const questionType = selectElement.value;
+    const optionsSection = document.getElementById(`options_section_${qIdx}`);
+    const multipleChoiceOptions = document.getElementById(`multiple_choice_options_${qIdx}`);
+    const optionInputs = document.querySelectorAll(`#options_${qIdx} input[type="text"]`);
+    
+    if (questionType === 'multiple_choice') {
+        // 객관식: 선택지 섹션 표시 및 필수 설정
+        optionsSection.style.display = 'block';
+        multipleChoiceOptions.style.display = 'block';
+        optionInputs.forEach(input => {
+            input.required = true;
+        });
+    } else {
+        // 주관식: 선택지 섹션 숨김 및 필수 해제
+        optionsSection.style.display = 'none';
+        multipleChoiceOptions.style.display = 'none';
+        optionInputs.forEach(input => {
+            input.required = false;
+        });
+    }
+}
+
+function addOption(qIdx) {
+    const optionsContainer = document.getElementById(`options_${qIdx}`);
+    const optionCount = optionsContainer.children.length;
+    const questionType = document.getElementById(`question_type_${qIdx}`).value;
+    
+    const optionItem = document.createElement('div');
+    optionItem.className = 'option-item';
+    optionItem.innerHTML = `
+        <span class="option-counter">${optionCount + 1}</span>
+        <input type="text" name="option_${qIdx}_${optionCount}" placeholder="선택지 ${optionCount + 1}" ${questionType === 'multiple_choice' ? 'required' : ''}>
+        <button type="button" class="btn-remove-option" onclick="removeOption(${qIdx}, this)">✕</button>
+    `;
+    
+    optionsContainer.appendChild(optionItem);
+    updateOptionCount(qIdx);
+}
+
+function removeOption(qIdx, button) {
+    const optionsContainer = document.getElementById(`options_${qIdx}`);
+    if (optionsContainer.children.length > 2) {
+        button.parentElement.remove();
+        updateOptionNumbers(qIdx);
+        updateOptionCount(qIdx);
+    } else {
+        alert('최소 2개의 선택지가 필요합니다.');
+    }
+}
+
+function updateOptionCount(qIdx) {
+    const optionsContainer = document.getElementById(`options_${qIdx}`);
+    document.getElementById(`option_count_${qIdx}`).value = optionsContainer.children.length;
+}
+
+function updateOptionNumbers(qIdx) {
+    const optionsContainer = document.getElementById(`options_${qIdx}`);
+    const options = optionsContainer.querySelectorAll('.option-item');
+    options.forEach((opt, index) => {
+        const counter = opt.querySelector('.option-counter');
+        const input = opt.querySelector('input');
+        if (counter) counter.textContent = index + 1;
+        if (input) {
+            input.name = `option_${qIdx}_${index}`;
+            input.placeholder = `선택지 ${index + 1}`;
+        }
+    });
+}
+</script>
 {% endblock %}

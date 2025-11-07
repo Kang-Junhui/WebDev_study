@@ -1,0 +1,923 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load board_filters %}
+
+{% block title %}{{ post.title }} - 게시글 상세{% endblock %}
+
+{% block content %}
+<div class="detail-container">
+    <!-- 게시글 정보 -->
+    <div class="post-detail">
+        <div class="post-header">
+            <h1 class="post-title">{{ post.title }}</h1>
+            <div class="post-meta">
+                <span class="author">작성자: {{ post.author }}</span>
+                <span class="date">{{ post.created_at|date:"Y-m-d H:i" }}</span>
+            </div>
+        </div>
+        
+        <div class="post-content">
+            {{ post.content|linebreaks }}
+        </div>
+        
+        <div class="post-actions">
+            <a href="{% url 'board:index' %}" class="btn btn-secondary">목록으로</a>
+            <a href="{% url 'board:edit' post.id %}" class="btn btn-warning">수정</a>
+            <form method="post" action="{% url 'board:delete' post.id %}" style="display: inline;" onsubmit="return confirm('정말 삭제하시겠습니까?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">삭제</button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- 설문조사 -->
+    {% if post.has_survey %}
+    <div class="surveys-section">
+        <div class="surveys-header">
+            <h2 class="surveys-title">📊 설문조사</h2>
+            <div class="survey-info">
+                <span class="survey-status survey-{{ post.get_survey_status }}">{{ post.get_survey_status|upper }}</span>
+            </div>
+        </div>
+        
+        <!-- 설문 기간 정보 -->
+        {% if post.survey_start_date or post.survey_end_date %}
+        <div class="survey-period-info">
+            {% if post.survey_start_date %}
+            <span>📅 시작: {{ post.survey_start_date|date:"Y-m-d H:i" }}</span>
+            {% endif %}
+            {% if post.survey_end_date %}
+            <span>🔚 종료: {{ post.survey_end_date|date:"Y-m-d H:i" }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
+        
+        {% if has_voted and post.allow_revote and post.is_survey_active %}
+        <!-- 재투표 가능: 투표 폼 위 + 결과 아래 -->
+        <div class="revote-notice">
+            <p>🔄 이 설문은 투표 수정이 가능합니다. 아래에서 선택을 변경하고 다시 제출할 수 있습니다.</p>
+        </div>
+        
+        <!-- 투표 수정 폼 -->
+        <div class="revote-form-section">
+            <h3 class="revote-form-title">투표 수정하기</h3>
+            <form method="post" action="{% url 'board:vote' post.id %}" class="vote-form-all">
+                {% csrf_token %}
+                
+                {% if not post.anonymous_vote %}
+                <div class="voter-name-section">
+                    <label for="voter_name" class="voter-name-label">👤 투표자 이름 (필수)</label>
+                    <input type="text" id="voter_name" name="voter_name" class="voter-name-input" 
+                           value="{{ voter_name|default:'' }}" required maxlength="50" 
+                           placeholder="이름을 입력하세요">
+                </div>
+                {% endif %}
+                
+                {% for survey in surveys %}
+                <div class="survey-card edit-card">
+                    <div class="survey-question-header">
+                        <h3 class="survey-question">
+                            {{ forloop.counter }}. {{ survey.question }}
+                            {% if not survey.is_required %}<span class="optional-badge">선택</span>{% endif %}
+                        </h3>
+                        <div class="question-badges">
+                            {% if survey.question_type == 'short_answer' %}
+                            <span class="type-badge">단답형</span>
+                            {% elif survey.question_type == 'long_answer' %}
+                            <span class="type-badge">장문형</span>
+                            {% elif survey.allow_multiple %}
+                            <span class="multi-badge">복수선택</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    {% if survey.question_type == 'multiple_choice' %}
+                    <div class="survey-options">
+                        {% for option in survey.options.all %}
+                        <label class="option-label">
+                            <input type="{% if survey.allow_multiple %}checkbox{% else %}radio{% endif %}" 
+                                   name="survey_{{ survey.id }}" 
+                                   value="{{ option.id }}"
+                                   {% if option.id in user_votes %}checked{% endif %}
+                                   {% if survey.is_required and not survey.allow_multiple %}required{% endif %}>
+                            <span>{{ option.text }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% elif survey.question_type == 'short_answer' %}
+                    <div class="survey-text-input">
+                        <input type="text" name="survey_{{ survey.id }}" class="text-answer-input" 
+                               placeholder="답변을 입력하세요" 
+                               value="{% if survey.id in user_answers %}{{ user_answers|get_item:survey.id }}{% endif %}"
+                               {% if survey.is_required %}required{% endif %} maxlength="200">
+                    </div>
+                    {% elif survey.question_type == 'long_answer' %}
+                    <div class="survey-text-input">
+                        <textarea name="survey_{{ survey.id }}" class="textarea-answer-input" 
+                                  placeholder="답변을 입력하세요" 
+                                  {% if survey.is_required %}required{% endif %} 
+                                  rows="4">{% if survey.id in user_answers %}{{ user_answers|get_item:survey.id }}{% endif %}</textarea>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                
+                <div class="submit-section">
+                    <button type="submit" class="btn btn-primary btn-large">수정 제출하기</button>
+                </div>
+            </form>
+        </div>
+        
+        <!-- 현재 투표 결과 표시 (폼 아래) -->
+        <div class="result-section">
+            <h3 class="result-title">📊 실시간 투표 결과</h3>
+            {% for survey in surveys %}
+            <div class="survey-card result-card">
+                <div class="survey-question-header">
+                    <h3 class="survey-question">{{ forloop.counter }}. {{ survey.question }}</h3>
+                    {% if survey.question_type == 'multiple_choice' %}
+                    <span class="total-votes">{{ survey.total_votes }}표</span>
+                    {% else %}
+                    <span class="total-votes">{{ survey.answers.count }}개 응답</span>
+                    {% endif %}
+                </div>
+                
+                {% if survey.question_type == 'multiple_choice' %}
+                <div class="survey-results">
+                    {% for option in survey.options.all %}
+                    {% with vote_count=option.votes.count total=survey.total_votes %}
+                    <div class="option-result {% if option.id in user_votes %}user-voted{% endif %}">
+                        <div class="option-info">
+                            <span class="option-text">
+                                {{ option.text }}
+                                {% if option.id in user_votes %}<span class="your-vote">✓ 내 투표</span>{% endif %}
+                            </span>
+                            <span class="option-stats">{{ vote_count }}표 ({% if total > 0 %}{% widthratio vote_count total 100 %}%{% else %}0%{% endif %})</span>
+                        </div>
+                        <div class="vote-bar">
+                            <div class="vote-fill" style="width: {% if total > 0 %}{% widthratio vote_count total 100 %}%{% else %}0%{% endif %};"></div>
+                        </div>
+                        {% if not post.anonymous_vote and option.votes.exists %}
+                        <div class="voters-list">
+                            <span class="voters-label">투표자:</span>
+                            {% for vote in option.votes.all %}
+                                <span class="voter-name-tag">{{ vote.voter_name|default:"익명" }}</span>{% if not forloop.last %}, {% endif %}
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                </div>
+                {% else %}
+                <!-- 주관식 답변 표시 -->
+                <div class="subjective-answers">
+                    {% for answer in survey.answers.all %}
+                    <div class="answer-item">
+                        {% if not post.anonymous_vote and answer.voter_name %}
+                        <span class="answer-author">{{ answer.voter_name }}</span>
+                        {% else %}
+                        <span class="answer-author">익명</span>
+                        {% endif %}
+                        <p class="answer-text">{{ answer.answer_text }}</p>
+                        <span class="answer-date">{{ answer.answered_at|date:"Y-m-d H:i" }}</span>
+                    </div>
+                    {% empty %}
+                    <p class="no-answers">아직 응답이 없습니다.</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        
+        {% elif has_voted and not post.allow_revote or not post.is_survey_active %}
+        <!-- 결과 표시 (재투표 불가능 또는 설문 종료) -->
+        {% for survey in surveys %}
+        <div class="survey-card">
+            <div class="survey-question-header">
+                <h3 class="survey-question">
+                    {{ forloop.counter }}. {{ survey.question }}
+                    {% if not survey.is_required %}<span class="optional-badge">선택</span>{% endif %}
+                </h3>
+                {% if survey.question_type == 'multiple_choice' %}
+                <span class="total-votes">{{ survey.total_votes }}표</span>
+                {% else %}
+                <span class="total-votes">{{ survey.answers.count }}개 응답</span>
+                {% endif %}
+            </div>
+            
+            {% if survey.question_type == 'multiple_choice' %}
+            <div class="survey-results">
+                {% for option in survey.options.all %}
+                {% with vote_count=option.votes.count total=survey.total_votes %}
+                <div class="option-result">
+                    <div class="option-info">
+                        <span class="option-text">{{ option.text }}</span>
+                        <span class="option-stats">{{ vote_count }}표 ({% if total > 0 %}{% widthratio vote_count total 100 %}%{% else %}0%{% endif %})</span>
+                    </div>
+                    <div class="vote-bar">
+                        <div class="vote-fill" style="width: {% if total > 0 %}{% widthratio vote_count total 100 %}%{% else %}0%{% endif %};"></div>
+                    </div>
+                    {% if not post.anonymous_vote and option.votes.exists %}
+                    <div class="voters-list">
+                        <span class="voters-label">투표자:</span>
+                        {% for vote in option.votes.all %}
+                            <span class="voter-name-tag">{{ vote.voter_name|default:"익명" }}</span>{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endwith %}
+                {% endfor %}
+            </div>
+            {% else %}
+            <!-- 주관식 답변 표시 -->
+            <div class="subjective-answers">
+                {% for answer in survey.answers.all %}
+                <div class="answer-item">
+                    {% if not post.anonymous_vote and answer.voter_name %}
+                    <span class="answer-author">{{ answer.voter_name }}</span>
+                    {% else %}
+                    <span class="answer-author">익명</span>
+                    {% endif %}
+                    <p class="answer-text">{{ answer.answer_text }}</p>
+                    <span class="answer-date">{{ answer.answered_at|date:"Y-m-d H:i" }}</span>
+                </div>
+                {% empty %}
+                <p class="no-answers">아직 응답이 없습니다.</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+        
+        {% if has_voted %}
+        <p class="voted-message">✓ 이미 투표하셨습니다.</p>
+        {% endif %}
+        
+        {% else %}
+        <!-- 첫 투표 폼 -->
+        <form method="post" action="{% url 'board:vote' post.id %}" class="vote-form-all">
+            {% csrf_token %}
+            
+            {% if not post.anonymous_vote %}
+            <div class="voter-name-section">
+                <label for="voter_name" class="voter-name-label">👤 투표자 이름 (필수)</label>
+                <input type="text" id="voter_name" name="voter_name" class="voter-name-input" 
+                       required maxlength="50" placeholder="이름을 입력하세요">
+            </div>
+            {% endif %}
+            
+            {% for survey in surveys %}
+            <div class="survey-card">
+                <div class="survey-question-header">
+                    <h3 class="survey-question">
+                        {{ forloop.counter }}. {{ survey.question }}
+                        {% if not survey.is_required %}<span class="optional-badge">선택</span>{% endif %}
+                    </h3>
+                    <div class="question-badges">
+                        {% if survey.question_type == 'short_answer' %}
+                        <span class="type-badge">단답형</span>
+                        {% elif survey.question_type == 'long_answer' %}
+                        <span class="type-badge">장문형</span>
+                        {% elif survey.allow_multiple %}
+                        <span class="multi-badge">복수선택</span>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                {% if survey.question_type == 'multiple_choice' %}
+                <div class="survey-options">
+                    {% for option in survey.options.all %}
+                    <label class="option-label">
+                        <input type="{% if survey.allow_multiple %}checkbox{% else %}radio{% endif %}" 
+                               name="survey_{{ survey.id }}" 
+                               value="{{ option.id }}"
+                               {% if survey.is_required and not survey.allow_multiple %}required{% endif %}>
+                        <span>{{ option.text }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% elif survey.question_type == 'short_answer' %}
+                <div class="survey-text-input">
+                    <input type="text" name="survey_{{ survey.id }}" class="text-answer-input" 
+                           placeholder="답변을 입력하세요" 
+                           {% if survey.is_required %}required{% endif %} maxlength="200">
+                </div>
+                {% elif survey.question_type == 'long_answer' %}
+                <div class="survey-text-input">
+                    <textarea name="survey_{{ survey.id }}" class="textarea-answer-input" 
+                              placeholder="답변을 입력하세요" 
+                              {% if survey.is_required %}required{% endif %} 
+                              rows="4"></textarea>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            
+            <div class="submit-section">
+                <button type="submit" class="btn btn-primary btn-large">제출하기</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.detail-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+.post-detail {
+    background: white;
+    border-radius: 8px;
+    padding: 30px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 30px;
+}
+
+.post-header {
+    border-bottom: 2px solid #e9ecef;
+    padding-bottom: 20px;
+    margin-bottom: 20px;
+}
+
+.post-title {
+    font-size: 28px;
+    font-weight: bold;
+    color: #212529;
+    margin: 0 0 15px 0;
+}
+
+.post-meta {
+    display: flex;
+    gap: 20px;
+    color: #6c757d;
+    font-size: 14px;
+}
+
+.post-content {
+    line-height: 1.8;
+    color: #495057;
+    padding: 20px 0;
+    min-height: 150px;
+}
+
+.post-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 30px;
+    padding-top: 20px;
+    border-top: 1px solid #e9ecef;
+}
+
+.btn {
+    padding: 10px 24px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.2s;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.btn-primary {
+    background: #007bff;
+    color: white;
+}
+
+.btn-primary:hover {
+    background: #0056b3;
+}
+
+.btn-secondary {
+    background: #6c757d;
+    color: white;
+}
+
+.btn-secondary:hover {
+    background: #545b62;
+}
+
+.btn-warning {
+    background: #ffc107;
+    color: #212529;
+}
+
+.btn-warning:hover {
+    background: #e0a800;
+}
+
+.btn-danger {
+    background: #dc3545;
+    color: white;
+}
+
+.btn-danger:hover {
+    background: #c82333;
+}
+
+.surveys-section {
+    margin-top: 30px;
+}
+
+.surveys-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.surveys-title {
+    font-size: 24px;
+    font-weight: bold;
+    color: #212529;
+    margin: 0;
+}
+
+.survey-period-info {
+    display: flex;
+    gap: 20px;
+    padding: 12px 20px;
+    background: white;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    font-size: 14px;
+    color: #495057;
+}
+
+.survey-question-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.multi-badge {
+    background: #17a2b8;
+    color: white;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.optional-badge {
+    background: #6c757d;
+    color: white;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-left: 8px;
+}
+
+.type-badge {
+    background: #28a745;
+    color: white;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.question-badges {
+    display: flex;
+    gap: 8px;
+}
+
+.survey-text-input {
+    margin-top: 10px;
+}
+
+.text-answer-input {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e9ecef;
+    border-radius: 6px;
+    font-size: 14px;
+    transition: all 0.2s;
+}
+
+.text-answer-input:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+}
+
+.textarea-answer-input {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e9ecef;
+    border-radius: 6px;
+    font-size: 14px;
+    resize: vertical;
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.textarea-answer-input:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+}
+
+.subjective-answers {
+    margin-top: 15px;
+}
+
+.answer-item {
+    background: #f8f9fa;
+    border-left: 4px solid #007bff;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 6px;
+}
+
+.answer-author {
+    display: inline-block;
+    font-weight: 600;
+    color: #007bff;
+    margin-bottom: 8px;
+}
+
+.answer-text {
+    color: #212529;
+    line-height: 1.6;
+    margin: 8px 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+
+.answer-date {
+    display: block;
+    font-size: 12px;
+    color: #6c757d;
+    margin-top: 8px;
+}
+
+.no-answers {
+    color: #6c757d;
+    text-align: center;
+    padding: 20px;
+    font-style: italic;
+}
+
+.vote-form-all {
+    margin-top: 20px;
+}
+
+.submit-section {
+    margin-top: 30px;
+    text-align: center;
+    padding: 20px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.btn-large {
+    padding: 15px 40px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.survey-card {
+    background: white;
+    border-radius: 8px;
+    padding: 25px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 20px;
+}
+
+.survey-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 15px;
+}
+
+.survey-question {
+    font-size: 18px;
+    font-weight: 600;
+    color: #212529;
+    margin: 0;
+    flex: 1;
+}
+
+.survey-info {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.survey-status {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.survey-active {
+    background: #d4edda;
+    color: #155724;
+}
+
+.survey-pending {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.survey-closed {
+    background: #f8d7da;
+    color: #721c24;
+}
+
+.total-votes {
+    color: #6c757d;
+    font-size: 14px;
+}
+
+.survey-period {
+    display: flex;
+    gap: 15px;
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    margin-bottom: 15px;
+    font-size: 13px;
+    color: #495057;
+}
+
+.vote-form {
+    margin-top: 20px;
+}
+
+.survey-options {
+    margin-bottom: 20px;
+}
+
+.option-label {
+    display: flex;
+    align-items: center;
+    padding: 12px;
+    margin-bottom: 8px;
+    border: 2px solid #e9ecef;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.option-label:hover {
+    background: #f8f9fa;
+    border-color: #007bff;
+}
+
+.option-label input {
+    margin-right: 10px;
+}
+
+.multi-select-hint {
+    color: #6c757d;
+    font-size: 13px;
+    margin-top: 10px;
+    font-style: italic;
+}
+
+.survey-results {
+    margin-top: 20px;
+}
+
+.option-result {
+    margin-bottom: 15px;
+}
+
+.option-info {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.option-text {
+    font-weight: 500;
+    color: #212529;
+}
+
+.option-stats {
+    color: #6c757d;
+    font-size: 13px;
+}
+
+.vote-bar {
+    height: 24px;
+    background: #e9ecef;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.vote-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #007bff, #0056b3);
+    transition: width 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 8px;
+    color: white;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.voted-message {
+    color: #28a745;
+    font-weight: 500;
+    margin-top: 15px;
+    padding: 10px;
+    background: #d4edda;
+    border-radius: 6px;
+    text-align: center;
+}
+
+.voter-name-section {
+    background: white;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.voter-name-label {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    color: #212529;
+    margin-bottom: 10px;
+}
+
+.voters-list {
+    margin-top: 10px;
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.voters-label {
+    font-weight: 600;
+    color: #495057;
+    margin-right: 8px;
+}
+
+.voter-name-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    background: #007bff;
+    color: white;
+    border-radius: 12px;
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+.voter-name-input {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e9ecef;
+    border-radius: 6px;
+    font-size: 14px;
+    transition: all 0.2s;
+}
+
+.voter-name-input:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+}
+
+.revote-notice {
+    background: #fff3cd;
+    border-left: 4px solid #ffc107;
+    padding: 15px 20px;
+    margin-bottom: 20px;
+    border-radius: 6px;
+}
+
+.revote-notice p {
+    margin: 0;
+    color: #856404;
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.result-card {
+    background: #f8f9fa;
+    border-left: 4px solid #007bff;
+}
+
+.user-voted {
+    background: #e7f3ff;
+    border-radius: 6px;
+    padding: 5px;
+}
+
+.your-vote {
+    margin-left: 8px;
+    padding: 2px 8px;
+    background: #007bff;
+    color: white;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.revote-form-section {
+    margin-top: 30px;
+    padding-top: 30px;
+    border-top: 3px dashed #dee2e6;
+}
+
+.revote-form-title {
+    font-size: 20px;
+    color: #2c3e50;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+}
+
+.revote-form-title:before {
+    content: "✏️";
+    margin-right: 10px;
+}
+
+.edit-card {
+    background: white;
+    border: 2px solid #007bff;
+}
+
+.result-section {
+    margin-top: 40px;
+    padding-top: 30px;
+    border-top: 3px solid #e9ecef;
+}
+
+.result-title {
+    font-size: 20px;
+    color: #2c3e50;
+    margin-bottom: 20px;
+    font-weight: 600;
+}
+</style>
+
+<script>
+// 폼 제출 시 복수선택 질문 검증
+document.addEventListener('DOMContentLoaded', function() {
+    const forms = document.querySelectorAll('.vote-form-all');
+    
+    forms.forEach(form => {
+        form.addEventListener('submit', function(e) {
+            let isValid = true;
+            const surveyCards = form.querySelectorAll('.survey-card');
+            
+            surveyCards.forEach(card => {
+                const checkboxes = card.querySelectorAll('input[type="checkbox"]');
+                
+                // 체크박스가 있는 경우 (복수 선택 질문)
+                if (checkboxes.length > 0) {
+                    const surveyName = checkboxes[0].name;
+                    const checked = card.querySelectorAll(`input[name="${surveyName}"]:checked`);
+                    
+                    // 필수 응답 여부 확인 (선택 뱃지가 없으면 필수)
+                    const isRequired = !card.querySelector('.optional-badge');
+                    
+                    if (isRequired && checked.length === 0) {
+                        isValid = false;
+                        const questionTitle = card.querySelector('.survey-question').textContent;
+                        alert(`"${questionTitle.trim()}" 질문은 필수 응답입니다. 최소 1개 이상 선택해주세요.`);
+                        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        return false;
+                    }
+                }
+            });
+            
+            if (!isValid) {
+                e.preventDefault();
+                return false;
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

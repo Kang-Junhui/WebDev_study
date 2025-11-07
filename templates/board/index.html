@@ -14,9 +14,36 @@
         {% if posts %}
             {% for post in posts %}
             <div class="post-item">
-                <div class="post-title">{{ post.title }}</div>
+                <div class="post-header">
+                    <div class="post-title">
+                        <a href="{% url 'board:detail' post.id %}" class="post-link">
+                            {{ post.title }}
+                            {% if post.has_survey %}
+                                <span class="survey-badge">📊 설문</span>
+                            {% endif %}
+                        </a>
+                    </div>
+                    <form method="post" action="{% url 'board:delete' post.id %}" style="display: inline;" onsubmit="return confirm('정말 삭제하시겠습니까?');">
+                        {% csrf_token %}
+                        <button type="submit" class="delete-btn" title="삭제">🗑️</button>
+                    </form>
+                </div>
                 <div class="post-meta">작성자: {{ post.author }} | 작성일: {{ post.created_at|date:"Y-m-d H:i" }}</div>
-                <div class="post-content">{{ post.content|linebreaks }}</div>
+                <div class="post-preview">
+                    {{ post.content|truncatewords:20|linebreaks }}
+                    {% if post.has_survey %}
+                    <div class="survey-preview">
+                        {% if post.get_survey_status == 'active' %}
+                            <span class="survey-status-badge active">📊 설문 진행중</span>
+                        {% elif post.get_survey_status == 'pending' %}
+                            <span class="survey-status-badge pending">� 설문 예정</span>
+                        {% elif post.get_survey_status == 'closed' %}
+                            <span class="survey-status-badge closed">🔒 설문 종료</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <a href="{% url 'board:detail' post.id %}" class="view-detail-btn">자세히 보기 →</a>
             </div>
             {% endfor %}
         {% else %}
