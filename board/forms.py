@@ -67,13 +67,10 @@ class SurveyForm_OLD(forms.ModelForm):
     
     class Meta:
         model = Survey
-        fields = ['question', 'allow_multiple']
+        fields = ['question']
         widgets = {
             'question': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': '설문 질문을 입력하세요'
-            }),
-            'allow_multiple': forms.CheckboxInput(attrs={
-                'class': 'form-check-input'
             }),
         }

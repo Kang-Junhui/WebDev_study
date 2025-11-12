@@ -85,8 +85,12 @@
                             <span class="type-badge">단답형</span>
                             {% elif survey.question_type == 'long_answer' %}
                             <span class="type-badge">장문형</span>
-                            {% elif survey.allow_multiple %}
-                            <span class="multi-badge">복수선택</span>
+                            {% elif survey.question_type == 'dropdown' %}
+                            <span class="type-badge dropdown-badge">드롭다운</span>
+                            {% elif survey.question_type == 'checkbox' %}
+                            <span class="type-badge checkbox-badge">체크박스</span>
+                            {% elif survey.question_type == 'linear_scale' %}
+                            <span class="type-badge scale-badge">선형 배율</span>
                             {% endif %}
                         </div>
                     </div>
@@ -95,14 +99,35 @@
                     <div class="survey-options">
                         {% for option in survey.options.all %}
                         <label class="option-label">
-                            <input type="{% if survey.allow_multiple %}checkbox{% else %}radio{% endif %}" 
+                            <input type="radio" 
                                    name="survey_{{ survey.id }}" 
                                    value="{{ option.id }}"
                                    {% if option.id in user_votes %}checked{% endif %}
-                                   {% if survey.is_required and not survey.allow_multiple %}required{% endif %}>
+                                   {% if survey.is_required %}required{% endif %}>
                             <span>{{ option.text }}</span>
                         </label>
                         {% endfor %}
+                    </div>
+                    {% elif survey.question_type == 'checkbox' %}
+                    <div class="survey-options">
+                        {% for option in survey.options.all %}
+                        <label class="option-label">
+                            <input type="checkbox" 
+                                   name="survey_{{ survey.id }}" 
+                                   value="{{ option.id }}"
+                                   {% if option.id in user_votes %}checked{% endif %}>
+                            <span>{{ option.text }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% elif survey.question_type == 'dropdown' %}
+                    <div class="survey-dropdown">
+                        <select name="survey_{{ survey.id }}" class="dropdown-select" {% if survey.is_required %}required{% endif %}>
+                            <option value="">-- 선택하세요 --</option>
+                            {% for option in survey.options.all %}
+                            <option value="{{ option.id }}" {% if option.id in user_votes %}selected{% endif %}>{{ option.text }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
                     {% elif survey.question_type == 'short_answer' %}
                     <div class="survey-text-input">
@@ -117,6 +142,43 @@
                                   placeholder="답변을 입력하세요" 
                                   {% if survey.is_required %}required{% endif %} 
                                   rows="4">{% if survey.id in user_answers %}{{ user_answers|get_item:survey.id }}{% endif %}</textarea>
+                    </div>
+                    {% elif survey.question_type == 'linear_scale' %}
+                    <div class="linear-scale-answer">
+                        {% if survey.scale_min is not None and survey.scale_max is not None %}
+                        <div class="scale-labels-display">
+                            {% if survey.scale_min_label %}
+                            <span class="scale-label-left">{{ survey.scale_min_label }}</span>
+                            {% endif %}
+                            {% if survey.scale_max_label %}
+                            <span class="scale-label-right">{{ survey.scale_max_label }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="scale-options">
+                            {% for i in survey.scale_min|scale_range:survey.scale_max %}
+                            <label class="scale-option-label">
+                                <input type="radio" 
+                                       name="survey_{{ survey.id }}" 
+                                       value="{{ i }}"
+                                       {% if survey.is_required %}required{% endif %}>
+                                <span class="scale-number">{{ i }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% elif survey.question_type == 'rating' %}
+                    <div class="rating-answer">
+                        {% if survey.rating_max %}
+                        <div class="rating-stars" data-survey-id="{{ survey.id }}" data-rating-max="{{ survey.rating_max }}" data-rating-icon="{{ survey.rating_icon }}">
+                            {% for i in 1|scale_range:survey.rating_max %}
+                            <span class="rating-icon rating-{{ survey.rating_icon }}" data-value="{{ i }}" onclick="selectRating({{ survey.id }}, {{ i }}, '{{ survey.rating_icon }}')">
+                                {% if survey.rating_icon == 'star' %}⭐{% elif survey.rating_icon == 'heart' %}❤️{% elif survey.rating_icon == 'thumbs_up' %}👍{% endif %}
+                            </span>
+                            {% endfor %}
+                        </div>
+                        <input type="hidden" name="survey_{{ survey.id }}" id="rating_value_{{ survey.id }}" {% if survey.is_required %}required{% endif %}>
+                        {% endif %}
                     </div>
                     {% endif %}
                 </div>
@@ -135,14 +197,14 @@
             <div class="survey-card result-card">
                 <div class="survey-question-header">
                     <h3 class="survey-question">{{ forloop.counter }}. {{ survey.question }}</h3>
-                    {% if survey.question_type == 'multiple_choice' %}
+                    {% if survey.question_type == 'multiple_choice' or survey.question_type == 'checkbox' or survey.question_type == 'dropdown' %}
                     <span class="total-votes">{{ survey.total_votes }}표</span>
                     {% else %}
                     <span class="total-votes">{{ survey.answers.count }}개 응답</span>
                     {% endif %}
                 </div>
                 
-                {% if survey.question_type == 'multiple_choice' %}
+                {% if survey.question_type == 'multiple_choice' or survey.question_type == 'checkbox' or survey.question_type == 'dropdown' %}
                 <div class="survey-results">
                     {% for option in survey.options.all %}
                     {% with vote_count=option.votes.count total=survey.total_votes %}
@@ -200,14 +262,16 @@
                     {{ forloop.counter }}. {{ survey.question }}
                     {% if not survey.is_required %}<span class="optional-badge">선택</span>{% endif %}
                 </h3>
-                {% if survey.question_type == 'multiple_choice' %}
+                {% if survey.question_type == 'multiple_choice' or survey.question_type == 'checkbox' or survey.question_type == 'dropdown' %}
                 <span class="total-votes">{{ survey.total_votes }}표</span>
+                {% elif survey.question_type == 'linear_scale' %}
+                <span class="total-votes">{{ survey.answers.count }}개 응답</span>
                 {% else %}
                 <span class="total-votes">{{ survey.answers.count }}개 응답</span>
                 {% endif %}
             </div>
             
-            {% if survey.question_type == 'multiple_choice' %}
+            {% if survey.question_type == 'multiple_choice' or survey.question_type == 'checkbox' or survey.question_type == 'dropdown' %}
             <div class="survey-results">
                 {% for option in survey.options.all %}
                 {% with vote_count=option.votes.count total=survey.total_votes %}
@@ -230,6 +294,55 @@
                 </div>
                 {% endwith %}
                 {% endfor %}
+            </div>
+            {% elif survey.question_type == 'linear_scale' %}
+            <!-- 선형 배율 결과 표시 -->
+            <div class="linear-scale-results">
+                <div class="scale-labels-display">
+                    {% if survey.scale_min_label %}
+                    <span class="scale-label-left">{{ survey.scale_min_label }}</span>
+                    {% endif %}
+                    {% if survey.scale_max_label %}
+                    <span class="scale-label-right">{{ survey.scale_max_label }}</span>
+                    {% endif %}
+                </div>
+                <div class="scale-results-bars">
+                    {% with results=scale_results|get_item:survey.id total=survey.answers.count %}
+                    {% for i in survey.scale_min|scale_range:survey.scale_max %}
+                    {% with count=results|get_item:i %}
+                    <div class="scale-result-item">
+                        <span class="scale-value">{{ i }}</span>
+                        <div class="scale-bar">
+                            <div class="scale-bar-fill" style="width: {% if total > 0 %}{% widthratio count total 100 %}%{% else %}0%{% endif %};"></div>
+                        </div>
+                        <span class="scale-count">{{ count }}표</span>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                    {% endwith %}
+                </div>
+            </div>
+            {% elif survey.question_type == 'rating' %}
+            <!-- 등급 결과 표시 -->
+            <div class="rating-results">
+                {% with results=rating_results|get_item:survey.id %}
+                {% if results %}
+                <div class="rating-average">
+                    <span class="rating-avg-label">평균 점수:</span>
+                    <span class="rating-avg-value">{{ results.average|floatformat:1 }} / {{ survey.rating_max }}</span>
+                </div>
+                <div class="rating-display">
+                    {% for i in 1|scale_range:survey.rating_max %}
+                    <span class="rating-icon rating-{{ survey.rating_icon }} {% if i <= results.average %}filled{% endif %}">
+                        {% if survey.rating_icon == 'star' %}⭐{% elif survey.rating_icon == 'heart' %}❤️{% elif survey.rating_icon == 'thumbs_up' %}👍{% endif %}
+                    </span>
+                    {% endfor %}
+                </div>
+                <div class="rating-count">총 {{ results.count }}개 응답</div>
+                {% else %}
+                <p class="no-results">아직 응답이 없습니다.</p>
+                {% endif %}
+                {% endwith %}
             </div>
             {% else %}
             <!-- 주관식 답변 표시 -->
@@ -281,8 +394,14 @@
                         <span class="type-badge">단답형</span>
                         {% elif survey.question_type == 'long_answer' %}
                         <span class="type-badge">장문형</span>
-                        {% elif survey.allow_multiple %}
-                        <span class="multi-badge">복수선택</span>
+                        {% elif survey.question_type == 'dropdown' %}
+                        <span class="type-badge dropdown-badge">드롭다운</span>
+                        {% elif survey.question_type == 'checkbox' %}
+                        <span class="type-badge checkbox-badge">체크박스</span>
+                        {% elif survey.question_type == 'linear_scale' %}
+                        <span class="type-badge scale-badge">선형 배율</span>
+                        {% elif survey.question_type == 'rating' %}
+                        <span class="type-badge rating-badge">등급</span>
                         {% endif %}
                     </div>
                 </div>
@@ -291,13 +410,33 @@
                 <div class="survey-options">
                     {% for option in survey.options.all %}
                     <label class="option-label">
-                        <input type="{% if survey.allow_multiple %}checkbox{% else %}radio{% endif %}" 
+                        <input type="radio" 
                                name="survey_{{ survey.id }}" 
                                value="{{ option.id }}"
-                               {% if survey.is_required and not survey.allow_multiple %}required{% endif %}>
+                               {% if survey.is_required %}required{% endif %}>
                         <span>{{ option.text }}</span>
                     </label>
                     {% endfor %}
+                </div>
+                {% elif survey.question_type == 'checkbox' %}
+                <div class="survey-options">
+                    {% for option in survey.options.all %}
+                    <label class="option-label">
+                        <input type="checkbox" 
+                               name="survey_{{ survey.id }}" 
+                               value="{{ option.id }}">
+                        <span>{{ option.text }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% elif survey.question_type == 'dropdown' %}
+                <div class="survey-dropdown">
+                    <select name="survey_{{ survey.id }}" class="dropdown-select" {% if survey.is_required %}required{% endif %}>
+                        <option value="">-- 선택하세요 --</option>
+                        {% for option in survey.options.all %}
+                        <option value="{{ option.id }}">{{ option.text }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
                 {% elif survey.question_type == 'short_answer' %}
                 <div class="survey-text-input">
@@ -311,6 +450,43 @@
                               placeholder="답변을 입력하세요" 
                               {% if survey.is_required %}required{% endif %} 
                               rows="4"></textarea>
+                </div>
+                {% elif survey.question_type == 'linear_scale' %}
+                <div class="linear-scale-answer">
+                    {% if survey.scale_min is not None and survey.scale_max is not None %}
+                    <div class="scale-labels-display">
+                        {% if survey.scale_min_label %}
+                        <span class="scale-label-left">{{ survey.scale_min_label }}</span>
+                        {% endif %}
+                        {% if survey.scale_max_label %}
+                        <span class="scale-label-right">{{ survey.scale_max_label }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="scale-options">
+                        {% for i in survey.scale_min|scale_range:survey.scale_max %}
+                        <label class="scale-option-label">
+                            <input type="radio" 
+                                   name="survey_{{ survey.id }}" 
+                                   value="{{ i }}"
+                                   {% if survey.is_required %}required{% endif %}>
+                            <span class="scale-number">{{ i }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% elif survey.question_type == 'rating' %}
+                <div class="rating-answer">
+                    {% if survey.rating_max %}
+                    <div class="rating-stars" data-survey-id="{{ survey.id }}" data-rating-max="{{ survey.rating_max }}" data-rating-icon="{{ survey.rating_icon }}">
+                        {% for i in 1|scale_range:survey.rating_max %}
+                        <span class="rating-icon rating-{{ survey.rating_icon }}" data-value="{{ i }}" onclick="selectRating({{ survey.id }}, {{ i }}, '{{ survey.rating_icon }}')">
+                            {% if survey.rating_icon == 'star' %}⭐{% elif survey.rating_icon == 'heart' %}❤️{% elif survey.rating_icon == 'thumbs_up' %}👍{% endif %}
+                        </span>
+                        {% endfor %}
+                    </div>
+                    <input type="hidden" name="survey_{{ survey.id }}" id="rating_value_{{ survey.id }}" {% if survey.is_required %}required{% endif %}>
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>
@@ -498,6 +674,107 @@
     gap: 8px;
 }
 
+.dropdown-badge {
+    background: #6f42c1;
+}
+
+.rating-badge {
+    background: #fd7e14;
+}
+
+.checkbox-badge {
+    background: #fd7e14;
+}
+
+.scale-badge {
+    background: #17a2b8;
+}
+
+.survey-dropdown {
+    margin-top: 10px;
+}
+
+.linear-scale-answer {
+    margin-top: 15px;
+}
+
+.scale-labels-display {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 14px;
+    color: #6c757d;
+}
+
+.scale-label-left {
+    font-weight: 500;
+}
+
+.scale-label-right {
+    font-weight: 500;
+}
+
+.scale-options {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.scale-option-label {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+}
+
+.scale-option-label input[type="radio"] {
+    margin-bottom: 5px;
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+.scale-number {
+    font-size: 14px;
+    font-weight: 500;
+    color: #495057;
+    padding: 5px;
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.scale-option-label:hover .scale-number {
+    background: #e9ecef;
+}
+
+.scale-option-label input[type="radio"]:checked + .scale-number {
+    background: #007bff;
+    color: white;
+}
+
+.dropdown-select {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e9ecef;
+    border-radius: 6px;
+    font-size: 14px;
+    background-color: white;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.dropdown-select:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+}
+
+.dropdown-select:hover {
+    border-color: #007bff;
+}
+
 .survey-text-input {
     margin-top: 10px;
 }
@@ -573,6 +850,49 @@
     text-align: center;
     padding: 20px;
     font-style: italic;
+}
+
+.linear-scale-results {
+    margin-top: 15px;
+}
+
+.scale-results-bars {
+    margin-top: 20px;
+}
+
+.scale-result-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.scale-value {
+    font-weight: 600;
+    min-width: 30px;
+    text-align: center;
+    color: #495057;
+}
+
+.scale-bar {
+    flex: 1;
+    height: 30px;
+    background: #e9ecef;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.scale-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #17a2b8, #138496);
+    transition: width 0.3s ease;
+}
+
+.scale-count {
+    min-width: 50px;
+    text-align: right;
+    font-size: 14px;
+    color: #6c757d;
 }
 
 .vote-form-all {
@@ -879,9 +1199,121 @@
     margin-bottom: 20px;
     font-weight: 600;
 }
+
+/* 등급 스타일 */
+.rating-answer {
+    margin: 15px 0;
+}
+
+.rating-stars {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.rating-icon {
+    font-size: 32px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    opacity: 0.3;
+    filter: grayscale(100%);
+}
+
+.rating-icon:hover {
+    transform: scale(1.2);
+}
+
+.rating-icon.filled {
+    opacity: 1;
+    filter: grayscale(0%);
+}
+
+.rating-icon.rating-star.filled {
+    filter: grayscale(0%) drop-shadow(0 0 3px gold);
+}
+
+.rating-icon.rating-heart.filled {
+    filter: grayscale(0%) drop-shadow(0 0 3px red);
+}
+
+.rating-icon.rating-thumbs_up.filled {
+    filter: grayscale(0%) drop-shadow(0 0 3px #007bff);
+}
+
+/* 등급 결과 스타일 */
+.rating-results {
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 8px;
+}
+
+.rating-average {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+    font-size: 18px;
+}
+
+.rating-avg-label {
+    font-weight: 600;
+    color: #495057;
+}
+
+.rating-avg-value {
+    font-size: 24px;
+    font-weight: bold;
+    color: #007bff;
+}
+
+.rating-display {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.rating-display .rating-icon {
+    font-size: 28px;
+    cursor: default;
+}
+
+.rating-count {
+    font-size: 14px;
+    color: #6c757d;
+    margin-top: 10px;
+}
+
+.no-results {
+    color: #6c757d;
+    font-style: italic;
+    text-align: center;
+    padding: 20px;
+}
 </style>
 
 <script>
+// 등급 선택 함수
+function selectRating(surveyId, value, iconType) {
+    const container = document.querySelector(`[data-survey-id="${surveyId}"]`);
+    const icons = container.querySelectorAll('.rating-icon');
+    const hiddenInput = document.getElementById(`rating_value_${surveyId}`);
+    
+    // hidden input에 값 설정
+    hiddenInput.value = value;
+    
+    // 모든 아이콘의 filled 클래스 제거
+    icons.forEach(icon => {
+        icon.classList.remove('filled');
+    });
+    
+    // 선택한 값까지의 아이콘에 filled 클래스 추가
+    icons.forEach((icon, index) => {
+        if (index < value) {
+            icon.classList.add('filled');
+        }
+    });
+}
+
 // 폼 제출 시 복수선택 질문 검증
 document.addEventListener('DOMContentLoaded', function() {
     const forms = document.querySelectorAll('.vote-form-all');

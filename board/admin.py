@@ -15,8 +15,8 @@ class PostAdmin(admin.ModelAdmin):
 
 @admin.register(Survey)
 class SurveyAdmin(admin.ModelAdmin):
-    list_display = ['question', 'post', 'allow_multiple', 'order', 'get_status', 'total_votes', 'created_at']
-    list_filter = ['allow_multiple', 'created_at']
+    list_display = ['question', 'post', 'question_type', 'order', 'get_status', 'total_votes', 'created_at']
+    list_filter = ['question_type', 'created_at']
     search_fields = ['question', 'post__title']
     inlines = [SurveyOptionInline]
     ordering = ['post', 'order']

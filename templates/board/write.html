@@ -83,6 +83,10 @@
     </div>
 </form>
 
+<!-- 자동 스크롤 인디케이터 -->
+<div id="scroll-indicator-top" class="scroll-indicator top"></div>
+<div id="scroll-indicator-bottom" class="scroll-indicator bottom"></div>
+
 <style>
 .survey-section {
     margin-top: 20px;
@@ -154,6 +158,21 @@
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     position: relative;
+    transition: all 0.2s;
+    border: 2px solid transparent;
+}
+
+.question-card:hover {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    border-color: #3498db;
+}
+
+.question-card.dragging {
+    opacity: 0.6;
+    cursor: grabbing;
+    transform: rotate(2deg) scale(1.02);
+    box-shadow: 0 8px 20px rgba(52, 152, 219, 0.4);
+    border-color: #3498db;
 }
 
 .question-header {
@@ -161,12 +180,48 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 15px;
+    cursor: move;
+    padding: 10px;
+    margin: -10px -10px 15px -10px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+}
+
+.question-header:hover {
+    background: linear-gradient(135deg, #e9ecef 0%, #dee2e6 100%);
+}
+
+.question-header:active {
+    cursor: grabbing;
+}
+
+.question-drag-handle {
+    cursor: grab;
+    color: #7f8c8d;
+    font-size: 28px;
+    margin-right: 10px;
+    user-select: none;
+    padding: 5px;
+    transition: all 0.2s;
+}
+
+.question-drag-handle:hover {
+    color: #3498db;
+    transform: scale(1.1);
+}
+
+.question-drag-handle:active {
+    cursor: grabbing;
 }
 
 .question-number {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: bold;
-    color: #3498db;
+    color: #2c3e50;
+    background: white;
+    padding: 5px 12px;
+    border-radius: 20px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
 .btn-remove-question {
@@ -247,6 +302,44 @@
     gap: 10px;
     margin-bottom: 10px;
     align-items: center;
+    padding: 10px;
+    background: white;
+    border: 2px solid #e0e0e0;
+    border-radius: 6px;
+    transition: all 0.2s;
+}
+
+.option-item:hover {
+    border-color: #3498db;
+    box-shadow: 0 2px 6px rgba(52, 152, 219, 0.2);
+    transform: translateX(5px);
+}
+
+.option-item.dragging {
+    opacity: 0.6;
+    transform: rotate(1deg) scale(1.03);
+    box-shadow: 0 4px 12px rgba(52, 152, 219, 0.4);
+    border-color: #3498db;
+}
+
+.drag-handle {
+    cursor: grab;
+    color: #95a5a6;
+    font-size: 24px;
+    user-select: none;
+    padding: 5px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+}
+
+.drag-handle:hover {
+    color: #3498db;
+    transform: scale(1.2);
+}
+
+.drag-handle:active {
+    cursor: grabbing;
 }
 
 .option-item input {
@@ -273,19 +366,177 @@
 }
 
 .option-counter {
-    padding: 4px 8px;
-    background: #3498db;
+    padding: 6px 10px;
+    background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
     color: white;
-    border-radius: 3px;
-    font-size: 12px;
+    border-radius: 50%;
+    font-size: 13px;
     font-weight: bold;
-    min-width: 25px;
-    text-align: center;
+    min-width: 30px;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 4px rgba(52, 152, 219, 0.3);
+}
+
+.linear-scale-section {
+    margin-top: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 6px;
+}
+
+.scale-config h4 {
+    margin: 0 0 15px 0;
+    color: #2c3e50;
+    font-size: 15px;
+}
+
+.scale-range {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.scale-range .form-group {
+    flex: 1;
+}
+
+.scale-range select {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.range-separator {
+    font-size: 20px;
+    font-weight: bold;
+    color: #7f8c8d;
+    padding-top: 20px;
+}
+
+.scale-labels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+}
+
+.scale-labels input {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+/* 자동 스크롤 인디케이터 */
+.scroll-indicator {
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 150px;
+    pointer-events: none;
+    z-index: 9999;
+    display: none;
+    background: linear-gradient(180deg, rgba(52, 152, 219, 0.1) 0%, transparent 100%);
+}
+
+.scroll-indicator.top {
+    top: 0;
+    background: linear-gradient(180deg, rgba(52, 152, 219, 0.15) 0%, transparent 100%);
+}
+
+.scroll-indicator.bottom {
+    bottom: 0;
+    background: linear-gradient(0deg, rgba(52, 152, 219, 0.15) 0%, transparent 100%);
+}
+
+.scroll-indicator.active {
+    display: block;
+}
+
+.scroll-indicator::after {
+    content: '↕';
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 24px;
+    color: #3498db;
+    animation: bounce 1s infinite;
+}
+
+.scroll-indicator.top::after {
+    content: '↑';
+    top: 10px;
+}
+
+.scroll-indicator.bottom::after {
+    content: '↓';
+    bottom: 10px;
+}
+
+@keyframes bounce {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
 }
 </style>
 
 <script>
 let questionIndex = 0;
+let draggedQuestion = null;
+let draggedOption = null;
+let autoScrollInterval = null;
+
+// 자동 스크롤 함수
+function autoScroll(e) {
+    const scrollThreshold = 150; // 가장자리에서 150px 이내
+    const maxScrollSpeed = 20; // 최대 스크롤 속도
+    
+    const viewportHeight = window.innerHeight;
+    const mouseY = e.clientY;
+    
+    const topIndicator = document.getElementById('scroll-indicator-top');
+    const bottomIndicator = document.getElementById('scroll-indicator-bottom');
+    
+    // 상단 근처에서 위로 스크롤
+    if (mouseY < scrollThreshold) {
+        // 가장자리에 가까울수록 빠르게 스크롤
+        const distance = scrollThreshold - mouseY;
+        const speed = Math.min(maxScrollSpeed, (distance / scrollThreshold) * maxScrollSpeed);
+        window.scrollBy(0, -speed);
+        
+        // 상단 인디케이터 표시
+        if (topIndicator) topIndicator.classList.add('active');
+        if (bottomIndicator) bottomIndicator.classList.remove('active');
+    }
+    // 하단 근처에서 아래로 스크롤
+    else if (mouseY > viewportHeight - scrollThreshold) {
+        // 가장자리에 가까울수록 빠르게 스크롤
+        const distance = mouseY - (viewportHeight - scrollThreshold);
+        const speed = Math.min(maxScrollSpeed, (distance / scrollThreshold) * maxScrollSpeed);
+        window.scrollBy(0, speed);
+        
+        // 하단 인디케이터 표시
+        if (topIndicator) topIndicator.classList.remove('active');
+        if (bottomIndicator) bottomIndicator.classList.add('active');
+    }
+    else {
+        // 중간 영역에서는 인디케이터 숨김
+        if (topIndicator) topIndicator.classList.remove('active');
+        if (bottomIndicator) bottomIndicator.classList.remove('active');
+    }
+}
+
+// 전역 drag 이벤트로 자동 스크롤 활성화
+document.addEventListener('drag', function(e) {
+    if (draggedQuestion || draggedOption) {
+        window.lastDragEvent = e;
+    }
+}, false);
 
 document.getElementById('has_survey').addEventListener('change', function() {
     const surveySection = document.getElementById('survey-section');
@@ -299,17 +550,264 @@ document.getElementById('has_survey').addEventListener('change', function() {
     }
 });
 
-// 폼 제출 전 검증
+// 질문 드래그 앤 드롭 이벤트
+function setupQuestionDragAndDrop(questionCard) {
+    const header = questionCard.querySelector('.question-header');
+    
+    // 헤더에만 드래그 시작 이벤트 설정
+    header.addEventListener('mousedown', function(e) {
+        questionCard.setAttribute('draggable', 'true');
+    });
+    
+    // input이나 button에서는 드래그 비활성화
+    const inputs = questionCard.querySelectorAll('input, select, textarea, button');
+    inputs.forEach(input => {
+        input.addEventListener('mousedown', function(e) {
+            questionCard.setAttribute('draggable', 'false');
+        });
+    });
+    
+    questionCard.addEventListener('dragstart', function(e) {
+        if (this.getAttribute('draggable') === 'true') {
+            draggedQuestion = this;
+            this.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            
+            // 자동 스크롤 시작
+            autoScrollInterval = setInterval(() => {
+                if (draggedQuestion) {
+                    const lastDragEvent = window.lastDragEvent;
+                    if (lastDragEvent) {
+                        autoScroll(lastDragEvent);
+                    }
+                }
+            }, 50);
+        }
+    });
+    
+    questionCard.addEventListener('dragend', function(e) {
+        this.classList.remove('dragging');
+        questionCard.setAttribute('draggable', 'false');
+        draggedQuestion = null;
+        updateQuestionNumbers();
+        
+        // 자동 스크롤 중지
+        if (autoScrollInterval) {
+            clearInterval(autoScrollInterval);
+            autoScrollInterval = null;
+        }
+        
+        // 스크롤 인디케이터 숨기기
+        const topIndicator = document.getElementById('scroll-indicator-top');
+        const bottomIndicator = document.getElementById('scroll-indicator-bottom');
+        if (topIndicator) topIndicator.classList.remove('active');
+        if (bottomIndicator) bottomIndicator.classList.remove('active');
+    });
+    
+    questionCard.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        window.lastDragEvent = e; // 마지막 드래그 이벤트 저장
+        
+        if (draggedQuestion && draggedQuestion !== this) {
+            const container = this.parentNode;
+            const afterElement = getDragAfterElement(container, e.clientY);
+            if (afterElement == null) {
+                container.appendChild(draggedQuestion);
+            } else {
+                container.insertBefore(draggedQuestion, afterElement);
+            }
+        }
+    });
+}
+
+function getDragAfterElement(container, y) {
+    const draggableElements = [...container.querySelectorAll('.question-card:not(.dragging)')];
+    
+    return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        
+        if (offset < 0 && offset > closest.offset) {
+            return { offset: offset, element: child };
+        } else {
+            return closest;
+        }
+    }, { offset: Number.NEGATIVE_INFINITY }).element;
+}
+
+// 선택지 드래그 앤 드롭 이벤트
+function setupOptionDragAndDrop(optionItem) {
+    const dragHandle = optionItem.querySelector('.drag-handle');
+    
+    // 드래그 핸들에서만 드래그 가능
+    dragHandle.addEventListener('mousedown', function(e) {
+        optionItem.setAttribute('draggable', 'true');
+    });
+    
+    // input이나 button에서는 드래그 비활성화
+    const input = optionItem.querySelector('input[type="text"]');
+    const button = optionItem.querySelector('button');
+    
+    if (input) {
+        input.addEventListener('mousedown', function(e) {
+            optionItem.setAttribute('draggable', 'false');
+        });
+    }
+    
+    if (button) {
+        button.addEventListener('mousedown', function(e) {
+            optionItem.setAttribute('draggable', 'false');
+        });
+    }
+    
+    optionItem.addEventListener('dragstart', function(e) {
+        if (this.getAttribute('draggable') === 'true') {
+            draggedOption = this;
+            this.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            
+            // 자동 스크롤 시작
+            autoScrollInterval = setInterval(() => {
+                if (draggedOption) {
+                    const lastDragEvent = window.lastDragEvent;
+                    if (lastDragEvent) {
+                        autoScroll(lastDragEvent);
+                    }
+                }
+            }, 50);
+        }
+    });
+    
+    optionItem.addEventListener('dragend', function(e) {
+        this.classList.remove('dragging');
+        optionItem.setAttribute('draggable', 'false');
+        draggedOption = null;
+        
+        // 순서 변경 후 번호 업데이트
+        const qIdx = this.closest('.question-card').id.split('_')[1];
+        updateOptionNumbers(qIdx);
+        
+        // 자동 스크롤 중지
+        if (autoScrollInterval) {
+            clearInterval(autoScrollInterval);
+            autoScrollInterval = null;
+        }
+        
+        // 스크롤 인디케이터 숨기기
+        const topIndicator = document.getElementById('scroll-indicator-top');
+        const bottomIndicator = document.getElementById('scroll-indicator-bottom');
+        if (topIndicator) topIndicator.classList.remove('active');
+        if (bottomIndicator) bottomIndicator.classList.remove('active');
+    });
+    
+    optionItem.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        window.lastDragEvent = e; // 마지막 드래그 이벤트 저장
+        
+        if (draggedOption && draggedOption !== this) {
+            const container = this.parentNode;
+            const afterElement = getOptionAfterElement(container, e.clientY);
+            if (afterElement == null) {
+                container.appendChild(draggedOption);
+            } else {
+                container.insertBefore(draggedOption, afterElement);
+            }
+        }
+    });
+}
+
+function getOptionAfterElement(container, y) {
+    const draggableElements = [...container.querySelectorAll('.option-item:not(.dragging)')];
+    
+    return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        
+        if (offset < 0 && offset > closest.offset) {
+            return { offset: offset, element: child };
+        } else {
+            return closest;
+        }
+    }, { offset: Number.NEGATIVE_INFINITY }).element;
+}
+
+function updateQuestionNumbers() {
+    const questionCards = document.querySelectorAll('.question-card');
+    questionCards.forEach((card, index) => {
+        const questionNumber = card.querySelector('.question-number');
+        if (questionNumber) {
+            questionNumber.textContent = `질문 ${index + 1}`;
+        }
+    });
+}
+
+// 폼 제출 전 검증 및 순서 재정렬
 document.getElementById('writeForm').addEventListener('submit', function(e) {
     const hasSurvey = document.getElementById('has_survey').checked;
     
     if (hasSurvey) {
         const questionCards = document.querySelectorAll('.question-card');
         
-        for (let card of questionCards) {
-            const qIdx = card.id.split('_')[1];
-            const questionType = document.getElementById(`question_type_${qIdx}`).value;
-            const questionText = document.querySelector(`input[name="question_${qIdx}"]`).value.trim();
+        // 실제 DOM 순서대로 질문의 name 속성을 재정렬
+        questionCards.forEach((card, newIndex) => {
+            const oldIdx = card.id.split('_')[1];
+            
+            // 질문 내용 input의 name 변경
+            const questionInput = card.querySelector(`input[name="question_${oldIdx}"]`);
+            if (questionInput) {
+                questionInput.name = `question_${newIndex}`;
+            }
+            
+            // 질문 유형 select의 name 변경
+            const typeSelect = card.querySelector(`select[name="question_type_${oldIdx}"]`);
+            if (typeSelect) {
+                typeSelect.name = `question_type_${newIndex}`;
+            }
+            
+            // 필수 응답 checkbox의 name 변경
+            const requiredCheckbox = card.querySelector(`input[name="is_required_${oldIdx}"]`);
+            if (requiredCheckbox) {
+                requiredCheckbox.name = `is_required_${newIndex}`;
+            }
+            
+            // 선택지들의 name 변경
+            const options = card.querySelectorAll('.option-item input[type="text"]');
+            options.forEach((opt, optIndex) => {
+                opt.name = `option_${newIndex}_${optIndex}`;
+            });
+            
+            // 선택지 개수 hidden input의 name 변경
+            const optionCountInput = card.querySelector(`input[name="option_count_${oldIdx}"]`);
+            if (optionCountInput) {
+                optionCountInput.name = `option_count_${newIndex}`;
+            }
+            
+            // 선형 배율 관련 input들의 name 변경
+            const scaleMinSelect = card.querySelector(`select[name="scale_min_${oldIdx}"]`);
+            if (scaleMinSelect) scaleMinSelect.name = `scale_min_${newIndex}`;
+            
+            const scaleMaxSelect = card.querySelector(`select[name="scale_max_${oldIdx}"]`);
+            if (scaleMaxSelect) scaleMaxSelect.name = `scale_max_${newIndex}`;
+            
+            const scaleMinLabelInput = card.querySelector(`input[name="scale_min_label_${oldIdx}"]`);
+            if (scaleMinLabelInput) scaleMinLabelInput.name = `scale_min_label_${newIndex}`;
+            
+            const scaleMaxLabelInput = card.querySelector(`input[name="scale_max_label_${oldIdx}"]`);
+            if (scaleMaxLabelInput) scaleMaxLabelInput.name = `scale_max_label_${newIndex}`;
+            
+            // 등급 관련 input들의 name 변경
+            const ratingMaxSelect = card.querySelector(`select[name="rating_max_${oldIdx}"]`);
+            if (ratingMaxSelect) ratingMaxSelect.name = `rating_max_${newIndex}`;
+            
+            const ratingIconSelect = card.querySelector(`select[name="rating_icon_${oldIdx}"]`);
+            if (ratingIconSelect) ratingIconSelect.name = `rating_icon_${newIndex}`;
+        });
+        
+        // 검증 로직
+        for (let i = 0; i < questionCards.length; i++) {
+            const card = questionCards[i];
+            const questionType = document.querySelector(`select[name="question_type_${i}"]`).value;
+            const questionText = document.querySelector(`input[name="question_${i}"]`).value.trim();
             
             if (!questionText) {
                 alert('모든 질문 내용을 입력해주세요.');
@@ -317,9 +815,9 @@ document.getElementById('writeForm').addEventListener('submit', function(e) {
                 return false;
             }
             
-            // 객관식인 경우에만 선택지 검증
-            if (questionType === 'multiple_choice') {
-                const options = document.querySelectorAll(`#options_${qIdx} input[type="text"]`);
+            // 객관식, 체크박스, 드롭다운인 경우 선택지 검증
+            if (questionType === 'multiple_choice' || questionType === 'checkbox' || questionType === 'dropdown') {
+                const options = card.querySelectorAll('.option-item input[type="text"]');
                 let validOptionCount = 0;
                 
                 options.forEach(option => {
@@ -329,7 +827,11 @@ document.getElementById('writeForm').addEventListener('submit', function(e) {
                 });
                 
                 if (validOptionCount < 2) {
-                    alert('객관식 질문은 최소 2개의 선택지가 필요합니다.');
+                    let typeName = '선택형';
+                    if (questionType === 'multiple_choice') typeName = '객관식';
+                    else if (questionType === 'checkbox') typeName = '체크박스';
+                    else if (questionType === 'dropdown') typeName = '드롭다운';
+                    alert(`${typeName} 질문은 최소 2개의 선택지가 필요합니다.`);
                     e.preventDefault();
                     return false;
                 }
@@ -349,8 +851,11 @@ function addQuestion() {
     questionCard.id = `question_${qIdx}`;
     
     questionCard.innerHTML = `
-        <div class="question-header">
-            <span class="question-number">질문 ${qIdx + 1}</span>
+        <div class="question-header" title="이 영역을 드래그하여 질문 순서를 변경할 수 있습니다">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="question-drag-handle" title="드래그하여 순서 변경">⋮⋮</span>
+                <span class="question-number">질문 ${qIdx + 1}</span>
+            </div>
             <button type="button" class="btn-remove-question" onclick="removeQuestion(${qIdx})">🗑️ 삭제</button>
         </div>
         
@@ -362,17 +867,14 @@ function addQuestion() {
         <div class="form-group">
             <label>질문 유형</label>
             <select name="question_type_${qIdx}" id="question_type_${qIdx}" onchange="toggleQuestionType(${qIdx})">
-                <option value="multiple_choice">객관식</option>
+                <option value="multiple_choice">객관식 (단일선택)</option>
+                <option value="checkbox">체크박스 (복수선택)</option>
+                <option value="dropdown">드롭다운</option>
+                <option value="linear_scale">선형 배율</option>
+                <option value="rating">등급</option>
                 <option value="short_answer">단답형</option>
                 <option value="long_answer">장문형</option>
             </select>
-        </div>
-        
-        <div id="multiple_choice_options_${qIdx}">
-            <div class="checkbox-group">
-                <input type="checkbox" id="allow_multiple_${qIdx}" name="allow_multiple_${qIdx}">
-                <label for="allow_multiple_${qIdx}">복수 선택 허용</label>
-            </div>
         </div>
         
         <div class="checkbox-group">
@@ -380,7 +882,7 @@ function addQuestion() {
             <label for="is_required_${qIdx}">필수 응답</label>
         </div>
         
-        <div class="options-section" id="options_section_${qIdx}">
+        <div class="options-section" id="options_section_${qIdx}" style="display: none;">
             <div class="options-header">
                 <h4>📝 선택지</h4>
                 <button type="button" class="btn-add-option" onclick="addOption(${qIdx})">➕ 선택지 추가</button>
@@ -390,12 +892,84 @@ function addQuestion() {
             </div>
             <input type="hidden" id="option_count_${qIdx}" name="option_count_${qIdx}" value="0">
         </div>
+        
+        <div class="linear-scale-section" id="linear_scale_section_${qIdx}" style="display: none;">
+            <div class="scale-config">
+                <h4>📊 선형 배율 설정</h4>
+                <div class="scale-range">
+                    <div class="form-group">
+                        <label>시작값</label>
+                        <select name="scale_min_${qIdx}" id="scale_min_${qIdx}">
+                            <option value="0">0</option>
+                            <option value="1" selected>1</option>
+                        </select>
+                    </div>
+                    <span class="range-separator">~</span>
+                    <div class="form-group">
+                        <label>종료값</label>
+                        <select name="scale_max_${qIdx}" id="scale_max_${qIdx}">
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5" selected>5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                            <option value="8">8</option>
+                            <option value="9">9</option>
+                            <option value="10">10</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="scale-labels">
+                    <div class="form-group">
+                        <label>왼쪽 라벨 (선택사항)</label>
+                        <input type="text" name="scale_min_label_${qIdx}" placeholder="예: 매우 불만족">
+                    </div>
+                    <div class="form-group">
+                        <label>오른쪽 라벨 (선택사항)</label>
+                        <input type="text" name="scale_max_label_${qIdx}" placeholder="예: 매우 만족">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="rating-section" id="rating_section_${qIdx}" style="display: none;">
+            <div class="rating-config">
+                <h4>⭐ 등급 설정</h4>
+                <div class="rating-options">
+                    <div class="form-group">
+                        <label>등급 개수</label>
+                        <select name="rating_max_${qIdx}" id="rating_max_${qIdx}">
+                            <option value="3">3개</option>
+                            <option value="4">4개</option>
+                            <option value="5" selected>5개</option>
+                            <option value="6">6개</option>
+                            <option value="7">7개</option>
+                            <option value="8">8개</option>
+                            <option value="9">9개</option>
+                            <option value="10">10개</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>아이콘 모양</label>
+                        <select name="rating_icon_${qIdx}" id="rating_icon_${qIdx}">
+                            <option value="star">⭐ 별</option>
+                            <option value="heart">❤️ 하트</option>
+                            <option value="thumbs_up">👍 좋아요</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
     `;
     
     container.appendChild(questionCard);
+    setupQuestionDragAndDrop(questionCard);
     updateQuestionCount();
     
-    // 기본 2개 옵션 추가
+    // 기본값이 객관식이므로 선택지 섹션 표시 및 기본 2개 옵션 추가
+    const optionsSection = document.getElementById(`options_section_${qIdx}`);
+    optionsSection.style.display = 'block';
     addOption(qIdx);
     addOption(qIdx);
 }
@@ -428,20 +1002,36 @@ function toggleQuestionType(qIdx) {
     const selectElement = document.getElementById(`question_type_${qIdx}`);
     const questionType = selectElement.value;
     const optionsSection = document.getElementById(`options_section_${qIdx}`);
-    const multipleChoiceOptions = document.getElementById(`multiple_choice_options_${qIdx}`);
+    const optionsContainer = document.getElementById(`options_${qIdx}`);
+    const linearScaleSection = document.getElementById(`linear_scale_section_${qIdx}`);
+    const ratingSection = document.getElementById(`rating_section_${qIdx}`);
     const optionInputs = document.querySelectorAll(`#options_${qIdx} input[type="text"]`);
     
-    if (questionType === 'multiple_choice') {
-        // 객관식: 선택지 섹션 표시 및 필수 설정
+    // 모든 섹션 숨기기
+    optionsSection.style.display = 'none';
+    linearScaleSection.style.display = 'none';
+    ratingSection.style.display = 'none';
+    
+    if (questionType === 'multiple_choice' || questionType === 'checkbox' || questionType === 'dropdown') {
+        // 객관식, 체크박스, 드롭다운: 선택지 섹션 표시
         optionsSection.style.display = 'block';
-        multipleChoiceOptions.style.display = 'block';
         optionInputs.forEach(input => {
             input.required = true;
         });
+        
+        // 선택지가 없으면 기본 2개 추가
+        if (optionsContainer.children.length === 0) {
+            addOption(qIdx);
+            addOption(qIdx);
+        }
+    } else if (questionType === 'linear_scale') {
+        // 선형 배율: 배율 설정 섹션 표시
+        linearScaleSection.style.display = 'block';
+    } else if (questionType === 'rating') {
+        // 등급: 등급 설정 섹션 표시
+        ratingSection.style.display = 'block';
     } else {
-        // 주관식: 선택지 섹션 숨김 및 필수 해제
-        optionsSection.style.display = 'none';
-        multipleChoiceOptions.style.display = 'none';
+        // 주관식: 모든 옵션 섹션 숨김
         optionInputs.forEach(input => {
             input.required = false;
         });
@@ -451,29 +1041,37 @@ function toggleQuestionType(qIdx) {
 function addOption(qIdx) {
     const optionsContainer = document.getElementById(`options_${qIdx}`);
     const optionCount = optionsContainer.children.length;
-    const questionType = document.getElementById(`question_type_${qIdx}`).value;
+    const selectElement = document.getElementById(`question_type_${qIdx}`);
+    const questionType = selectElement ? selectElement.value : 'multiple_choice';
     
     const optionItem = document.createElement('div');
     optionItem.className = 'option-item';
     optionItem.innerHTML = `
+        <span class="drag-handle" title="드래그하여 순서 변경">⋮⋮</span>
         <span class="option-counter">${optionCount + 1}</span>
-        <input type="text" name="option_${qIdx}_${optionCount}" placeholder="선택지 ${optionCount + 1}" ${questionType === 'multiple_choice' ? 'required' : ''}>
+        <input type="text" name="option_${qIdx}_${optionCount}" placeholder="선택지 ${optionCount + 1}">
         <button type="button" class="btn-remove-option" onclick="removeOption(${qIdx}, this)">✕</button>
     `;
     
     optionsContainer.appendChild(optionItem);
+    setupOptionDragAndDrop(optionItem);
     updateOptionCount(qIdx);
+    updateOptionNumbers(qIdx);
 }
 
 function removeOption(qIdx, button) {
     const optionsContainer = document.getElementById(`options_${qIdx}`);
-    if (optionsContainer.children.length > 2) {
-        button.parentElement.remove();
-        updateOptionNumbers(qIdx);
-        updateOptionCount(qIdx);
-    } else {
+    const currentCount = optionsContainer.children.length;
+    
+    // 항상 최소 2개는 유지
+    if (currentCount <= 2) {
         alert('최소 2개의 선택지가 필요합니다.');
+        return false;
     }
+    
+    button.parentElement.remove();
+    updateOptionNumbers(qIdx);
+    updateOptionCount(qIdx);
 }
 
 function updateOptionCount(qIdx) {

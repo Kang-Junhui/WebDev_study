@@ -55,18 +55,37 @@ class Post(models.Model):
 
 class Survey(models.Model):
     QUESTION_TYPE_CHOICES = [
-        ('multiple_choice', '객관식'),
+        ('multiple_choice', '객관식 (단일선택)'),
+        ('checkbox', '체크박스 (복수선택)'),
+        ('dropdown', '드롭다운'),
+        ('linear_scale', '선형 배율'),
+        ('rating', '등급'),
         ('short_answer', '단답형'),
         ('long_answer', '장문형'),
+    ]
+    
+    RATING_ICON_CHOICES = [
+        ('star', '⭐ 별'),
+        ('heart', '❤️ 하트'),
+        ('thumbs_up', '👍 좋아요'),
     ]
     
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='surveys', verbose_name='게시글')
     question = models.CharField(max_length=500, verbose_name='질문')
     question_type = models.CharField(max_length=20, choices=QUESTION_TYPE_CHOICES, default='multiple_choice', verbose_name='질문 유형')
-    allow_multiple = models.BooleanField(default=False, verbose_name='복수선택 허용')
     is_required = models.BooleanField(default=True, verbose_name='필수 응답')
     created_at = models.DateTimeField(default=timezone.now, verbose_name='생성일')
     order = models.IntegerField(default=0, verbose_name='순서')
+    
+    # 선형 배율 관련 필드
+    scale_min = models.IntegerField(null=True, blank=True, verbose_name='최소값 (0 또는 1)')
+    scale_max = models.IntegerField(null=True, blank=True, verbose_name='최대값 (2-10)')
+    scale_min_label = models.CharField(max_length=100, null=True, blank=True, verbose_name='최소값 라벨')
+    scale_max_label = models.CharField(max_length=100, null=True, blank=True, verbose_name='최대값 라벨')
+    
+    # 등급 관련 필드
+    rating_max = models.IntegerField(null=True, blank=True, verbose_name='등급 최대값 (3-10)')
+    rating_icon = models.CharField(max_length=20, null=True, blank=True, choices=RATING_ICON_CHOICES, verbose_name='등급 아이콘')
     
     class Meta:
         ordering = ['order']
@@ -78,8 +97,8 @@ class Survey(models.Model):
     
     def total_votes(self):
         """전체 투표/응답 수"""
-        if self.question_type == 'multiple_choice':
-            # 객관식: 투표한 사람 수 (중복 제거)
+        if self.question_type in ['multiple_choice', 'checkbox', 'dropdown']:
+            # 객관식/체크박스/드롭다운: 투표한 사람 수 (중복 제거)
             return SurveyVote.objects.filter(option__survey=self).values('voter_ip').distinct().count()
         else:
             # 주관식: 답변 수
